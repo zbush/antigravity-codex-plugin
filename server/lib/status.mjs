@@ -18,9 +18,10 @@ function resolvePathBinary(command) {
   throw new Error("Cannot find " + command + " on PATH.");
 }
 
-export async function bridgeStatus(resolveInvocation, evaluation, registry, signal) {
+export async function bridgeStatus(resolveInvocation, evaluation, registry, signal, diagnostics = {}) {
   const status = {
     binary: null, binary_source: null, version: null,
+    ...diagnostics,
     bridge_policy: evaluation.config, context: evaluation.context,
     launch_allowed: evaluation.allowed, reason: evaluation.reason,
     workspace_policy: describeWorkspacePolicy(loadWorkspacePolicy()),

@@ -361,15 +361,26 @@ test("launches enforce operator roots, edit permissions and bounded session reus
   await deny(f.connect("antigravity", { AGENT_BRIDGE_ALLOW_EDITS: "false" }), "antigravity_spawn", args);
 });
 
-test("Windows delegates receive only an operator-selected sandbox backend", { skip: process.platform !== "win32" }, async t => {
+test("codex_status reports the Windows sandbox override used for delegated launches", async t => {
   const f = fixture(t);
   const args = { cwd: f.dir, prompt: "test" };
-  const selected = f.connect("codex", { AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX: "elevated" });
-  const record = JSON.parse(payload(await selected.call("codex_run", args)).response);
-  assert.ok(record.args.includes('windows.sandbox="elevated"'));
-  const invalid = f.connect("codex", { AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX: "unknown" });
-  const denied = await invalid.call("codex_run", args);
-  assert.match(denied.error.message, /Invalid AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX/);
+  for (const backend of [undefined, "elevated", "mxc", "unelevated", "unknown"]) {
+    const env = backend === undefined ? {} : { AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX: backend };
+    const client = f.connect("codex", env);
+    const status = payload(await client.call("codex_status", {}));
+    const run = await client.call("codex_run", args);
+    if (process.platform === "win32" && backend === "unknown") {
+      assert.equal(status.windows_sandbox, "invalid");
+      assert.equal(run.error.code, -32602);
+      assert.match(run.error.message, /Invalid AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX/);
+      continue;
+    }
+    const expected = process.platform === "win32" ? backend : undefined;
+    assert.equal(status.windows_sandbox, expected ?? "unset");
+    const { args: cliArgs } = JSON.parse(payload(run).response);
+    assert.deepEqual(cliArgs.filter(arg => arg.startsWith("windows.sandbox=")),
+      expected ? ["windows.sandbox=" + JSON.stringify(expected)] : []);
+  }
 });
 
 test("Codex review sends attributed custom instructions and leaves target-only reviews clean", async t => {

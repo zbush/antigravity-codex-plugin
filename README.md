@@ -230,7 +230,7 @@ Antigravity CLI tasks require `AGENT_BRIDGE_ALLOW_EDITS=true` on the host becaus
 
 | Tool | Description |
 | :--- | :--- |
-| `codex_status` | Read-only diagnostic reporting resolved Codex binary & source (or `binary_error`), `codex --version`, active bridge policy, workspace policy, and active/max concurrent job capacity. |
+| `codex_status` | Read-only diagnostic reporting the Codex binary and version, the running server’s `windows_sandbox` override, bridge and workspace policies, and job capacity. |
 | `codex_run` | Run a scoped local Codex task synchronously (`prompt`, `cwd`, `sandbox`, `model`, `add_dirs`, `skip_git_repo_check`, `ephemeral`, `timeout_seconds`) and return `session_id`, response, commands run, and token usage. Outputs are capped at 4 MiB. |
 | `codex_resume` | Continue a completed session started by this bridge in the same workspace (`session_id` or `last: true`; pass `sandbox: "workspace-write"` when resuming a write session). |
 | `codex_fork` | Fork a completed session started by this bridge in the same workspace (`session_id`; pass `sandbox: "workspace-write"` when forking a write session). |
@@ -260,6 +260,8 @@ On Windows, automatic discovery checks `%LOCALAPPDATA%\agy\bin\agy.exe`, `~/.loc
 <details>
 <summary><strong>Windows example (nvm-windows)</strong></summary>
 
+The example selects `elevated` for a machine provisioned with that backend. To set an override, add the sandbox key to the existing `codex-local.env` object. Use the backend provisioned on your machine, or omit the key to use the CLI default. Workspace roots and edit permissions are configured separately.
+
 ```json
 {
   "mcpServers": {
@@ -269,12 +271,18 @@ On Windows, automatic discovery checks `%LOCALAPPDATA%\agy\bin\agy.exe`, `~/.loc
         "C:\\Users\\<YOUR_USER>\\.gemini\\config\\plugins\\codex\\server\\index.mjs"
       ],
       "env": {
-        "CODEX_CLI_JS": "C:\\nvm4w\\nodejs\\node_modules\\@openai\\codex\\bin\\codex.js"
+        "CODEX_CLI_JS": "C:\\nvm4w\\nodejs\\node_modules\\@openai\\codex\\bin\\codex.js",
+        "AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX": "elevated"
       }
     }
   }
 }
 ```
+
+1. Save the installed plugin’s `mcp_config.json` and refresh or restart `codex-local` in Antigravity.
+2. Call `codex_status`. Its `windows_sandbox` field shows the override the running server loaded. `unset` means no override applies. On Windows, `invalid` means the configured value is unsupported and launches will fail until it is corrected and the server refreshed.
+3. Run a one-minute read-only sanity check. Call `codex_run` with `timeout_seconds: 60`, `sandbox: "read-only"`, and an absolute `cwd` inside a listed workspace root. Ask it to read a known project file and return its first line, then compare the reply with the file.
+
 </details>
 
 <details>

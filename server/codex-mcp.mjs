@@ -39,13 +39,19 @@ const LAUNCH_TOOL_NAMES = new Set([
   "codex_spawn",
 ]);
 
+function windowsSandboxBackend() {
+  const backend = process.env.AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX;
+  if (process.platform !== "win32" || backend === undefined) return "unset";
+  return ["mxc", "elevated", "unelevated"].includes(backend) ? backend : "invalid";
+}
+
 function buildCodexArgs(mode, params, lastMessagePath, includeAntigravityEnvVars) {
   const args = ["--no-daemon", "-a", "never", "exec", "--ignore-user-config", "-s", params.sandbox];
-  const windowsBackend = process.env.AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX;
-  if (process.platform === "win32" && windowsBackend !== undefined) {
-    if (!["mxc", "elevated", "unelevated"].includes(windowsBackend)) {
-      throw createRpcError(-32602, "Invalid AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX.");
-    }
+  const windowsBackend = windowsSandboxBackend();
+  if (windowsBackend === "invalid") {
+    throw createRpcError(-32602, "Invalid AGENT_BRIDGE_CODEX_WINDOWS_SANDBOX.");
+  }
+  if (windowsBackend !== "unset") {
     args.push("-c", "windows.sandbox=" + JSON.stringify(windowsBackend));
   }
   // Load only the installed paired server into the delegated CLI.
@@ -761,7 +767,7 @@ const ALL_TOOLS = [
   },
   {
     name: "codex_status",
-    description: "Inspect the Codex CLI, workspace, delegation policy and job capacity.",
+    description: "Inspect the Codex CLI, Windows sandbox backend, workspace, delegation policy and job capacity.",
     annotations: { readOnlyHint: true },
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   },
@@ -804,7 +810,11 @@ async function handleToolCall(registry, name, args = {}, signal) {
       isError: result.status !== "completed",
     };
   }
-  if (name === "codex_status") return bridgeStatus(resolveCodexInvocation, evaluation, registry, signal);
+  if (name === "codex_status") {
+    return bridgeStatus(resolveCodexInvocation, evaluation, registry, signal, {
+      windows_sandbox: windowsSandboxBackend(),
+    });
+  }
 
   if (name === "codex_job_status") {
     if (args.job_id !== undefined) {
